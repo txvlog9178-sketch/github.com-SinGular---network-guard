@@ -3,7 +3,7 @@
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![License](https://img.shields.io/badge/license-Apache--2.0-green)
 ![Tests](https://img.shields.io/badge/tests-pytest-brightgreen)
-![CI](https://img.shields.io/badge/CI-GitHub%20Actions-informational)
+[![CI](https://github.com/txvlog9178-sketch/github.com-SinGular---network-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/txvlog9178-sketch/github.com-SinGular---network-guard/actions/workflows/ci.yml)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ED)
 
 > 一个把「找根因 → 出方案 → 先仿真 → 再执行」做成**自动、可审计、可回溯**闭环的多智能体系统。
