@@ -1,0 +1,31 @@
+*.pyc
+.idea/
+*.log
+*.swp
+.coverage
+venv/
+.venv/
+*.egg-info
+.obsidian
+build/
+dist/
+dist - *
+node_modules
+**/.angular
+.vscode
+**/src-tmp
+logs/
+plans/
+__pycache__
+**/work_space_*
+work_space/**
+.env
+.cursorindexingignore
+.specstory
+scripts/*
+
+# 开发 / 内部文件（不纳入公开仓库）
+CLAUDE.md
+_model_compare.py
+*.zip
+_qa_*.png

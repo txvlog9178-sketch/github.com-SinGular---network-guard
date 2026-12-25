@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>网御·星盾 — 实时演示</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+    background: #0a0e27; color: #e0e0e0;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+  }
+  .header {
+    text-align: center; padding: 30px 20px 10px;
+    background: linear-gradient(180deg, rgba(0,150,255,0.15) 0%, transparent 100%);
+    width: 100%;
+  }
+  .header h1 { font-size: 28px; color: #4fc3f7; margin-bottom: 6px; }
+  .header p { font-size: 14px; color: #90a4ae; }
+
+  .controls {
+    display: flex; gap: 12px; align-items: center;
+    padding: 20px; flex-wrap: wrap; justify-content: center;
+  }
+  .controls select {
+    padding: 10px 16px; font-size: 15px; border-radius: 8px;
+    border: 1px solid #1e3a5f; background: #111936; color: #e0e0e0;
+    cursor: pointer; min-width: 300px;
+  }
+  .controls button {
+    padding: 10px 28px; font-size: 15px; border-radius: 8px; border: none;
+    cursor: pointer; font-weight: bold; transition: all 0.2s;
+  }
+  .btn-start { background: #00c853; color: #000; }
+  .btn-start:hover { background: #00e676; }
+  .btn-start:disabled { background: #555; color: #999; cursor: not-allowed; }
+  .btn-reset { background: #ff5252; color: #fff; }
+  .btn-reset:hover { background: #ff1744; }
+
+  .status-bar {
+    display: flex; gap: 24px; justify-content: center; padding: 0 20px 20px;
+    font-size: 14px; color: #90a4ae;
+  }
+  .status-bar .dot {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px;
+  }
+  .dot.connected { background: #00c853; }
+  .dot.disconnected { background: #ff5252; }
+
+  /* DAG 区域 */
+  .dag-container {
+    flex: 1; width: 100%; max-width: 1100px; padding: 10px 20px 30px;
+  }
+  .dag-grid {
+    display: flex; flex-direction: column; gap: 0;
+    position: relative;
+  }
+  /* 层 */
+  .layer {
+    display: flex; justify-content: center; align-items: center; gap: 60px;
+    position: relative; padding: 10px 0;
+  }
+  .layer-row {
+    display: flex; justify-content: center; gap: 60px; flex-wrap: wrap;
+  }
+  /* 节点 */
+  .agent-node {
+    width: 200px; padding: 16px 12px; border-radius: 12px;
+    background: #111936; border: 2px solid #1e3a5f;
+    text-align: center; transition: all 0.4s ease;
+    position: relative;
+  }
+  .agent-node .icon {
+    font-size: 24px; margin-bottom: 6px;
+  }
+  .agent-node .name {
+    font-size: 13px; font-weight: bold; color: #b0bec5; margin-bottom: 4px;
+  }
+  .agent-node .step-num {
+    font-size: 11px; color: #546e7a;
+  }
+  .agent-node .status-badge {
+    margin-top: 8px; font-size: 11px; padding: 3px 10px;
+    border-radius: 10px; display: inline-block;
+    background: #263238; color: #78909c;
+  }
+  /* 状态颜色 */
+  .agent-node.in_progress {
+    border-color: #ff9800;
+    box-shadow: 0 0 18px rgba(255,152,0,0.4);
+    animation: pulse 1.2s infinite;
+  }
+  .agent-node.in_progress .status-badge {
+    background: rgba(255,152,0,0.25); color: #ffb74d;
+  }
+  .agent-node.completed {
+    border-color: #00c853;
+    box-shadow: 0 0 12px rgba(0,200,83,0.25);
+  }
+  .agent-node.completed .status-badge {
+    background: rgba(0,200,83,0.2); color: #69f0ae;
+  }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 18px rgba(255,152,0,0.4); }
+    50% { box-shadow: 0 0 30px rgba(255,152,0,0.7); }
+  }
+
+  /* 箭头 (CSS 画) */
+  .arrow-down {
+    display: flex; justify-content: center; padding: 4px 0;
+    font-size: 18px; color: #ff9800;
+  }
+  .layer-split {
+    display: flex; justify-content: center; gap: 200px;
+    padding: 6px 0; font-size: 18px; color: #ff9800;
+  }
+  .layer-merge {
+    display: flex; justify-content: center; gap: 200px;
+    padding: 6px 0; font-size: 18px; color: #ff9800;
+  }
+
+  /* 结果面板 */
+  .result-panel {
+    display: none; max-width: 1100px; width: 100%; padding: 0 20px 30px;
+  }
+  .result-card {
+    background: #111936; border: 1px solid #1e3a5f; border-radius: 12px;
+    padding: 20px; margin-bottom: 12px;
+  }
+  .result-card h3 { color: #4fc3f7; margin-bottom: 8px; font-size: 15px; }
+  .result-card .row {
+    display: flex; gap: 40px; flex-wrap: wrap; font-size: 13px; color: #b0bec5;
+  }
+  .result-card .row span { color: #4fc3f7; font-weight: bold; }
+
+  /* 回溯高亮 */
+  .backtrack-event {
+    background: rgba(255,82,82,0.15); border: 1px solid #ff5252;
+    border-radius: 8px; padding: 12px 16px; margin: 8px 0;
+    font-size: 13px; color: #ff8a80;
+    animation: fadeIn 0.5s;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🛡️ 网御·星盾</h1>
+  <p>通信网络级联故障自愈超级智能体 — 实时 DAG 演示</p>
+</div>
+
+<div class="controls">
+  <select id="scenario-select">
+    <option value="concert_exit_5g">🎤 演唱会散场 5G 级联拥塞</option>
+    <option value="core_signaling_storm">📡 IoT 设备批量上线 信令风暴</option>
+    <option value="backbone_fiber_cut">🔌 市政施工 骨干光缆双向中断</option>
+    <option value="stadium_extreme_congestion">🏟️ 体育场极限负载 ★自然回溯</option>
+  </select>
+  <button class="btn-start" id="btn-start" onclick="startDemo()">▶ 开始演示</button>
+  <button class="btn-reset" id="btn-reset" onclick="resetDemo()">↺ 重置</button>
+  <label style="font-size:13px;color:#ff9800;cursor:pointer;">
+    <input type="checkbox" id="backtrack-check" style="accent-color:#ff9800;">🔄 演示回溯</label>
+</div>
+
+<div class="status-bar">
+  <span><span class="dot disconnected" id="ws-dot"></span> WebSocket: <span id="ws-status">未连接</span></span>
+  <span id="progress-text">等待开始...</span>
+</div>
+
+<div class="dag-container" id="dag-container">
+  <!-- DAG 由 JS 动态渲染 -->
+</div>
+
+<div class="result-panel" id="result-panel"></div>
+
+<script>
+const WS_URL = `ws://${location.host}/api/nae-deep-research/v1/network-guard/demo-stream`;
+let ws = null;
+let currentSteps = [];
+let isRunning = false;
+let totalSteps = 7;
+
+const AGENTS = [
+  { name: '感知智能体', icon: '📡', desc: '聚合告警与性能指标' },
+  { name: '诊断智能体', icon: '🔍', desc: '关联拓扑并定位根因' },
+  { name: '影响评估智能体', icon: '📊', desc: '评估用户与业务影响' },
+  { name: '策略智能体', icon: '🎯', desc: '生成分级修复方案' },
+  { name: '数字孪生验证', icon: '🏖️', desc: '沙箱验证与回溯判定' },
+  { name: '执行审计智能体', icon: '📋', desc: '创建待审批变更工单' },
+  { name: '复盘智能体', icon: '📝', desc: '沉淀事故报告与知识' },
+];
+
+function buildDAG() {
+  const c = document.getElementById('dag-container');
+  let html = '<div class="dag-grid">';
+
+  // Layer 0: 感知 (step 0)
+  html += renderLayer([0], 'layer');
+  html += '<div class="arrow-down">│</div>';
+  html += '<div class="arrow-down">▼</div>';
+
+  // Layer 1: 诊断 + 影响评估 并行
+  html += renderLayer([1, 2], 'layer-row');
+
+  // 汇聚箭头
+  html += '<div class="layer-split"><span>└──┬──┘</span><span>└──┬──┘</span></div>';
+  html += '<div class="arrow-down" style="text-align:center;">▼</div>';
+
+  // Layer 2: 策略
+  html += renderLayer([3], 'layer');
+  html += '<div class="arrow-down">│</div>';
+  html += '<div class="arrow-down">▼</div>';
+
+  // Layer 3: 验证（含回溯标注）
+  html += renderLayer([4], 'layer');
+  html += '<div style="text-align:center;font-size:11px;color:#ff9800;padding:4px 0;">验证失败 → 回溯至策略/诊断</div>';
+  html += '<div class="arrow-down">│</div>';
+  html += '<div class="arrow-down">▼</div>';
+
+  // Layer 4: 执行
+  html += renderLayer([5], 'layer');
+  html += '<div class="arrow-down">│</div>';
+  html += '<div class="arrow-down">▼</div>';
+
+  // Layer 5: 复盘
+  html += renderLayer([6], 'layer');
+
+  html += '</div>';
+  c.innerHTML = html;
+}
+
+function renderLayer(indices, cls) {
+  let html = `<div class="layer"><div class="${cls}">`;
+  for (const i of indices) {
+    const a = AGENTS[i];
+    const status = (currentSteps[i] && currentSteps[i].status) || 'not_started';
+    const toolCount = (currentSteps[i] && currentSteps[i].tool_calls) ? currentSteps[i].tool_calls.length : 0;
+    html += `
+      <div class="agent-node ${status}" id="node-${i}">
+        <div class="icon">${a.icon}</div>
+        <div class="name">${a.name}</div>
+        <div class="step-num">Step ${i} · ${a.desc}</div>
+        <div class="status-badge" id="badge-${i}">${statusLabel(status)}</div>
+        ${toolCount > 0 ? `<div style="font-size:10px;color:#546e7a;margin-top:4px;">🔧 ${toolCount} 次工具调用</div>` : ''}
+      </div>`;
+  }
+  html += `</div></div>`;
+  return html;
+}
+
+function statusLabel(s) {
+  const map = { not_started: '⏳ 待执行', in_progress: '⚡ 执行中', completed: '✅ 已完成', blocked: '🚫 阻塞' };
+  return map[s] || s;
+}
+
+function updateNodes() {
+  if (currentSteps.length === 0) return;
+  for (let i = 0; i < totalSteps; i++) {
+    const node = document.getElementById('node-' + i);
+    const badge = document.getElementById('badge-' + i);
+    if (!node || !badge) continue;
+    const s = currentSteps[i] || {};
+    const status = s.status || 'not_started';
+    node.className = 'agent-node ' + status;
+    badge.textContent = statusLabel(status);
+  }
+}
+
+function startDemo() {
+  if (isRunning) return;
+  isRunning = true;
+
+  const btn = document.getElementById('btn-start');
+  btn.disabled = true;
+  btn.textContent = '⏳ 运行中...';
+
+  document.getElementById('result-panel').style.display = 'none';
+  document.getElementById('result-panel').innerHTML = '';
+  document.getElementById('progress-text').textContent = '正在连接...';
+
+  currentSteps = [];
+  buildDAG();
+
+  connectWS();
+}
+
+function connectWS() {
+  if (ws) { ws.close(); ws = null; }
+
+  document.getElementById('ws-status').textContent = '连接中...';
+  document.getElementById('ws-dot').className = 'dot disconnected';
+
+  ws = new WebSocket(WS_URL);
+
+  ws.onopen = () => {
+    document.getElementById('ws-status').textContent = '已连接';
+    document.getElementById('ws-dot').className = 'dot connected';
+    document.getElementById('progress-text').textContent = '正在执行...';
+
+    const incidentId = document.getElementById('scenario-select').value;
+    const forceBacktrack = document.getElementById('backtrack-check').checked;
+    ws.send(JSON.stringify({ incident_id: incidentId, force_backtrack: forceBacktrack }));
+  };
+
+  ws.onmessage = (event) => {
+    const resp = JSON.parse(event.data);
+    const d = resp.data;
+    if (!d || !d.initData) return;
+
+    const initData = d.initData;
+
+    // 控制消息
+    if (d.type === 'control-status-message') {
+      if (initData.status === 'finished_successfully') {
+        document.getElementById('progress-text').textContent = '✅ 演示完成';
+        document.getElementById('btn-start').disabled = false;
+        document.getElementById('btn-start').textContent = '▶ 开始演示';
+        document.getElementById('ws-status').textContent = '已完成';
+        document.getElementById('ws-dot').className = 'dot disconnected';
+        isRunning = false;
+        showSummary();
+        ws.close();
+      }
+      return;
+    }
+
+    // DAG 更新
+    if (initData.steps && initData.steps.length > 0) {
+      currentSteps = initData.steps;
+      updateNodes();
+    }
+
+    // 进度
+    if (initData.progress) {
+      const p = initData.progress;
+      document.getElementById('progress-text').textContent =
+        `进度: ${p.completed}/${p.total} 完成 · ${p.in_progress} 进行中`;
+    }
+  };
+
+  ws.onerror = () => {
+    document.getElementById('ws-status').textContent = '连接失败';
+    document.getElementById('ws-dot').className = 'dot disconnected';
+    document.getElementById('btn-start').disabled = false;
+    document.getElementById('btn-start').textContent = '▶ 开始演示';
+    isRunning = false;
+  };
+
+  ws.onclose = () => {
+    if (isRunning) {
+      document.getElementById('ws-status').textContent = '已断开';
+      document.getElementById('ws-dot').className = 'dot disconnected';
+    }
+  };
+}
+
+async function showSummary() {
+  try {
+    const incidentId = document.getElementById('scenario-select').value;
+    const forceBacktrack = document.getElementById('backtrack-check').checked;
+    const resp = await fetch('/api/nae-deep-research/v1/network-guard/demo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ incident_id: incidentId, force_backtrack: forceBacktrack })
+    });
+    const json = await resp.json();
+    const d = json.data;
+
+    const panel = document.getElementById('result-panel');
+    panel.style.display = 'block';
+
+    // 决策链容器（由 loadDecisionTrace 填充）
+    const traceContainer = '<div class="result-card" style="border-color:#00e5ff;" id="trace-card">' +
+      '<h3>🤖 Co-Sight 原生决策链（LLM 工具调用轨迹）</h3>' +
+      '<div id="trace-body" style="font-size:12px;color:#90a4ae;">正在加载 Co-Sight 原生编排结果...</div>' +
+      '</div>';
+
+    // ── 规则引擎解释 ──
+    let ruleHTML = '';
+    const re = d.strategy.rule_engine;
+    if (re && re.explanation) {
+      const expl = re.explanation;
+      ruleHTML = '<div class="result-card" style="border-color:#ff9800;"><h3>🧠 规则引擎 · 决策依据</h3>';
+      ruleHTML += `<div style="font-size:12px;color:#ffb74d;margin-bottom:8px;">${expl.confidence_note}</div>`;
+      if (expl.applied_rules && expl.applied_rules.length > 0) {
+        for (const ar of expl.applied_rules) {
+          ruleHTML += `<div class="backtrack-event" style="border-color:#ff9800;background:rgba(255,152,0,0.1);">`;
+          ruleHTML += `<strong>[${ar.rule_id}] ${ar.rule_name}</strong><br>`;
+          ruleHTML += `📋 ${ar.reason}<br>`;
+          ruleHTML += `📎 依据: ${ar.evidence}</div>`;
+        }
+      }
+      ruleHTML += '</div>';
+    }
+
+    // ── 知识库参照 ──
+    let knowledgeHTML = '';
+    if (d.report.knowledge_base_reference && d.report.knowledge_base_reference.cases) {
+      const kb = d.report.knowledge_base_reference;
+      knowledgeHTML = '<div class="result-card" style="border-color:#4fc3f7;"><h3>📚 知识库 · 历史案例参照</h3>';
+      knowledgeHTML += `<div style="font-size:12px;color:#90a4ae;margin-bottom:8px;">${kb.summary}</div>`;
+      for (const c of kb.cases || []) {
+        knowledgeHTML += `<div class="backtrack-event" style="border-color:#4fc3f7;background:rgba(79,195,247,0.08);">`;
+        knowledgeHTML += `<strong>[${c.id}]</strong> ${c.pattern}<br>`;
+        knowledgeHTML += `📊 历史发生 <strong>${c.occurrences}</strong> 次 | ✅ 最佳实践: ${c.best_practice}</div>`;
+      }
+      knowledgeHTML += '</div>';
+    }
+
+    // ── 回溯轨迹 ──
+    let backtrackHTML = '';
+    if (d.backtrack_count > 0) {
+      backtrackHTML = '<div class="result-card" style="border-color:#ff5252;"><h3>🔄 DAG 动态回溯轨迹</h3>';
+      backtrackHTML += `<div style="font-size:12px;color:#ff8a80;margin-bottom:8px;">⚠️ 共经历 ${d.backtrack_count} 次回溯，${d.strategy.backtrack_round} 轮重试</div>`;
+      for (const bt of d.backtrack_history) {
+        backtrackHTML += `<div class="backtrack-event">`;
+        backtrackHTML += `<strong>[第 ${bt.attempt} 次回溯]</strong> ${bt.from_step} → ${bt.to_step}<br>`;
+        backtrackHTML += `📝 原因: ${bt.reason}<br>`;
+        backtrackHTML += `🕐 ${bt.timestamp}</div>`;
+      }
+      if (d.report.lessons_learned && d.report.lessons_learned.length > 0) {
+        backtrackHTML += '<div style="margin-top:8px;font-size:12px;color:#ffb74d;">📖 经验沉淀:</div>';
+        for (const l of d.report.lessons_learned) {
+          backtrackHTML += `<div style="font-size:11px;color:#90a4ae;padding:2px 8px;">• ${l}</div>`;
+        }
+      }
+      backtrackHTML += '</div>';
+    } else {
+      backtrackHTML = '<div class="result-card" style="border-color:#00c853;"><h3>🔄 DAG 回溯状态</h3><div style="font-size:13px;color:#69f0ae;">✅ 首选策略一次通过数字孪生验证，未触发回溯（勾选"演示回溯"可查看回溯效果）</div></div>';
+    }
+
+    // ── 因果图谱 ──
+    const cg = d.causal_graph;
+    let causalHTML = '<div class="result-card" style="border-color:#ce93d8;"><h3>🔗 级联故障因果图谱</h3>';
+    causalHTML += `<div class="row"><div>节点数: <span>${cg.total_nodes}</span></div><div>边数: <span>${cg.total_edges}</span></div><div>严重度: <span>${cg.severity}</span></div></div>`;
+    causalHTML += `<div style="margin-top:8px;font-size:12px;color:#90a4ae;">分层: ${JSON.stringify(cg.layers)}</div>`;
+    if (cg.root_cause_path && cg.root_cause_path.length > 0) {
+      causalHTML += `<div style="margin-top:6px;font-size:12px;color:#b39ddb;">根因路径: ${cg.root_cause_path.join(' → ')}</div>`;
+    }
+    causalHTML += '</div>';
+
+    // ── 性能对比详细表格 ──
+    let benchHTML = '<div class="result-card"><h3>📈 性能对比基准</h3>';
+    benchHTML += `<div class="row"><div>${d.benchmark.comparison.metric}: <span>${d.benchmark.comparison.improvement}</span></div><div>成本节约: <span>${d.benchmark.business_value.estimated_cost_saving_per_incident}</span></div></div>`;
+    if (d.benchmark.detailed_metrics) {
+      benchHTML += '<table style="width:100%;border-collapse:collapse;margin-top:8px;font-size:12px;">';
+      benchHTML += '<tr style="color:#4fc3f7;"><th style="text-align:left;padding:4px 8px;">指标</th><th style="text-align:left;padding:4px 8px;">传统方案</th><th style="text-align:left;padding:4px 8px;">网御·星盾</th><th style="text-align:right;padding:4px 8px;">提升</th></tr>';
+      for (const m of d.benchmark.detailed_metrics) {
+        benchHTML += `<tr style="border-top:1px solid #1e3a5f;"><td style="padding:4px 8px;">${m.name}</td><td style="padding:4px 8px;color:#90a4ae;">${m.baseline}</td><td style="padding:4px 8px;color:#69f0ae;">${m.network_guard}</td><td style="padding:4px 8px;text-align:right;color:#ffb74d;">${m.improvement}</td></tr>`;
+      }
+      benchHTML += '</table>';
+    }
+    benchHTML += '</div>';
+
+    panel.innerHTML = `
+      ${traceContainer}
+      ${backtrackHTML}
+
+      <div class="result-card">
+        <h3>🔍 诊断结果</h3>
+        <div class="row">
+          <div>根因: <span>${d.diagnosis.root_cause}</span></div>
+          <div>置信度: <span>${(d.diagnosis.confidence * 100).toFixed(0)}%</span></div>
+          <div>证据: <span>${(d.diagnosis.evidence || []).slice(0,3).join(', ')}</span></div>
+        </div>
+      </div>
+
+      <div class="result-card">
+        <h3>📊 影响评估</h3>
+        <div class="row">
+          <div>受影响用户: <span>${d.impact.affected_users.toLocaleString()}</span></div>
+          <div>VIP 用户: <span>${d.impact.vip_users}</span></div>
+          <div>严重度: <span>${d.impact.severity}</span></div>
+          <div>优先级业务: <span>${(d.impact.priority_services || []).join(', ')}</span></div>
+        </div>
+      </div>
+
+      ${causalHTML}
+
+      ${ruleHTML}
+
+      <div class="result-card">
+        <h3>🎯 修复策略</h3>
+        <div class="row">
+          <div>选定方案: <span>${d.strategy.selected_label}</span></div>
+          <div>回溯轮次: <span>${d.strategy.backtrack_round}</span></div>
+          <div>需审批: <span>${d.strategy.approval_required ? '是' : '否（紧急免审批）'}</span></div>
+        </div>
+        <div style="margin-top:8px;font-size:12px;color:#78909c;">理由: ${d.strategy.reason}</div>
+        <div style="margin-top:4px;font-size:12px;color:#546e7a;">备选: ${(d.strategy.alternatives || []).join(', ') || '无'} | 已尝试: ${(d.strategy.tried_strategies || []).join(', ') || '无'}</div>
+      </div>
+
+      <div class="result-card">
+        <h3>🏖️ 数字孪生验证</h3>
+        <div class="row">
+          <div>验证结果: <span>${d.simulation.approved ? '✅ 通过' : '❌ 未通过'}</span></div>
+          <div>预计恢复: <span>${d.simulation.expected_recovery_minutes || '?'} 分钟</span></div>
+          <div>影响用户减少: <span>${d.simulation.affected_users_reduced_pct || '?'}%</span></div>
+          <div>风险: <span>${d.simulation.risk || 'N/A'}</span></div>
+        </div>
+      </div>
+
+      ${benchHTML}
+
+      ${knowledgeHTML}
+
+      <div class="result-card">
+        <h3>📋 工单与审计</h3>
+        <div class="row">
+          <div>工单号: <span>${d.ticket.ticket_id}</span></div>
+          <div>状态: <span>${d.ticket.status}</span></div>
+        </div>
+        <div style="margin-top:4px;font-size:12px;color:#546e7a;">审计控制: ${(d.ticket.audit_controls || []).join(' · ')}</div>
+      </div>
+
+      <div class="result-card" style="border-color:#4fc3f7;">
+        <h3>📝 复盘报告</h3>
+        <div class="row"><div>总结: <span>${d.report.summary}</span></div></div>
+        <div style="margin-top:8px;font-size:12px;color:#b0bec5;">${d.report.knowledge_entry}</div>
+        <div style="margin-top:4px;font-size:12px;color:#90a4ae;">${d.report.backtrack_summary}</div>
+      </div>
+    `;
+
+    // 异步加载 Co-Sight 原生决策链（不阻塞结果面板）
+    loadDecisionTrace(incidentId);
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+/** 调用 Co-Sight 原生编排端点，渲染决策链（LLM 工具调用轨迹） */
+async function loadDecisionTrace(incidentId) {
+  try {
+    const body = { incident_id: incidentId, llm_driven: true, seed: 300 };
+    const resp = await fetch('/api/nae-deep-research/v1/network-guard/cosight-native', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const json = await resp.json();
+    const d = json.data;
+    const traceBody = document.getElementById('trace-body');
+    if (!traceBody) return;
+
+    // 数据源说明
+    let html = `<div style="margin-bottom:10px;color:#00e5ff;font-size:12px;">` +
+      `数据源: ${d.data_source.engine} · 种子: ${d.data_source.seed} · ` +
+      `回溯次数: ${d.backtrack_count} · 进度: ${d.plan.progress.completed}/${d.plan.progress.total}</div>`;
+
+    // 每步决策链
+    const steps = d.plan.steps;
+    const trace = d.decision_trace || {};
+    for (const s of steps) {
+      const calls = (trace[s.index] || []).filter(x => x.tool);
+      const concl = (trace[s.index] || []).find(x => x.conclusion);
+      const statusIcon = s.status === 'completed' ? '✅' : (s.status === 'in_progress' ? '⚡' : '⏳');
+      html += `<div style="border:1px solid #1e3a5f;border-radius:8px;padding:8px 10px;margin-bottom:6px;background:rgba(0,229,255,0.04);">`;
+      html += `<div style="font-size:12px;font-weight:bold;color:#b0bec5;">${statusIcon} 步骤 ${s.index} · ${s.name}</div>`;
+      if (calls.length > 0) {
+        html += `<div style="margin:6px 0 0 12px;">`;
+        for (const c of calls) {
+          html += `<div style="font-size:11px;color:#4fc3f7;">⚙️ <span style="font-family:Consolas,monospace;">${c.tool}</span>`;
+          html += `<span style="color:#78909c;margin-left:6px;">args: ${c.args}</span></div>`;
+        }
+        html += `</div>`;
+      }
+      if (concl && concl.conclusion) {
+        html += `<div style="margin-top:4px;font-size:11px;color:#69f0ae;">💡 ${concl.conclusion}</div>`;
+      }
+      html += `</div>`;
+    }
+
+    // 干预演示提示
+    html += `<div style="margin-top:10px;font-size:11px;color:#90a4ae;border-top:1px dashed #1e3a5f;padding-top:6px;">` +
+      `💡 干预演示：POST cosight-native 传 <span style="font-family:Consolas,monospace;">{"intervention": {"neighbor_capacity_pct": 40}}</span> 可现场改变网络状态，观察系统自动换策略。</div>`;
+
+    traceBody.innerHTML = html;
+  } catch (e) {
+    const traceBody = document.getElementById('trace-body');
+    if (traceBody) traceBody.textContent = '决策链加载失败（服务未启动 cosight-native 端点）';
+    console.error(e);
+  }
+}
+
+function resetDemo() {
+  if (ws) { ws.close(); ws = null; }
+  isRunning = false;
+  currentSteps = [];
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-start').textContent = '▶ 开始演示';
+  document.getElementById('ws-status').textContent = '未连接';
+  document.getElementById('ws-dot').className = 'dot disconnected';
+  document.getElementById('progress-text').textContent = '等待开始...';
+  document.getElementById('result-panel').style.display = 'none';
+  document.getElementById('result-panel').innerHTML = '';
+  buildDAG();
+}
+
+// 初始渲染
+buildDAG();
+</script>
+</body>
+</html>

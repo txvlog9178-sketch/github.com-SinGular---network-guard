@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>级联故障因果图谱 — 网御·星盾</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Microsoft YaHei', sans-serif;
+    background: #0a0e27; color: #e0e0e0;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+    padding: 30px;
+  }
+  h1 { color: #4fc3f7; font-size: 24px; margin-bottom: 8px; }
+  .subtitle { color: #90a4ae; font-size: 13px; margin-bottom: 30px; }
+
+  .graph-container {
+    display: flex; flex-direction: column; align-items: center; gap: 0;
+    position: relative;
+    width: 100%; max-width: 900px;
+  }
+
+  /* 层级标签 */
+  .layer-label {
+    position: absolute; left: 20px; font-size: 12px; color: #546e7a;
+    font-weight: bold; writing-mode: vertical-rl;
+  }
+
+  /* 每一层 */
+  .layer {
+    display: flex; justify-content: center; align-items: center; gap: 40px;
+    padding: 16px 0; width: 100%; position: relative;
+  }
+  .layer-title {
+    position: absolute; left: 60px; font-size: 11px; color: #546e7a;
+    width: 80px; text-align: right; white-space: nowrap;
+  }
+
+  /* 节点 */
+  .node {
+    padding: 14px 20px; border-radius: 10px; text-align: center;
+    font-size: 13px; font-weight: bold;
+    min-width: 140px; max-width: 240px;
+    transition: transform 0.2s;
+    position: relative; z-index: 2;
+  }
+  .node:hover { transform: scale(1.05); }
+
+  /* 四层配色 */
+  .node.root_cause {
+    background: #b71c1c; border: 2px solid #ef5350; color: #ffcdd2;
+    box-shadow: 0 0 20px rgba(244,67,54,0.3);
+  }
+  .node.network_impact {
+    background: #e65100; border: 2px solid #ff9800; color: #ffe0b2;
+    box-shadow: 0 0 16px rgba(255,152,0,0.25);
+  }
+  .node.service_impact {
+    background: #0d47a1; border: 2px solid #42a5f5; color: #bbdefb;
+    box-shadow: 0 0 16px rgba(66,165,245,0.25);
+  }
+  .node.user_impact {
+    background: #1b5e20; border: 2px solid #66bb6a; color: #c8e6c9;
+    box-shadow: 0 0 16px rgba(102,187,106,0.25);
+  }
+
+  /* 子标签 */
+  .node .tag {
+    font-size: 10px; font-weight: normal; margin-top: 4px;
+    opacity: 0.75; display: block;
+  }
+
+  /* 箭头 */
+  .arrow-down {
+    font-size: 22px; color: #ff9800; text-align: center;
+    padding: 2px 0; z-index: 1;
+  }
+  .label-on-arrow {
+    font-size: 10px; color: #ff9800; opacity: 0.7;
+    margin: 0 8px;
+  }
+
+  /* 分支汇聚 */
+  .branch-container {
+    display: flex; justify-content: center; gap: 120px;
+    width: 100%; position: relative;
+  }
+  .branch-col {
+    display: flex; flex-direction: column; align-items: center;
+  }
+
+  /* SVG 连接线容器 */
+  .connectors {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 0;
+  }
+
+  /* 图例 */
+  .legend {
+    display: flex; gap: 24px; margin-top: 30px; flex-wrap: wrap; justify-content: center;
+  }
+  .legend-item {
+    display: flex; align-items: center; gap: 8px; font-size: 12px;
+  }
+  .legend-dot {
+    width: 14px; height: 14px; border-radius: 3px;
+  }
+
+  /* 统计条 */
+  .stats {
+    display: flex; gap: 30px; margin-top: 20px;
+    font-size: 13px; color: #90a4ae;
+  }
+  .stats span { color: #4fc3f7; font-weight: bold; }
+
+  /* 场景选择 */
+  .scenario-select {
+    margin-bottom: 20px;
+  }
+  .scenario-select button {
+    padding: 8px 18px; margin: 0 5px; border-radius: 6px; cursor: pointer;
+    border: 1px solid #1e3a5f; background: #111936; color: #90a4ae;
+    font-size: 13px; transition: all 0.2s;
+  }
+  .scenario-select button.active {
+    background: #1e3a5f; color: #4fc3f7; border-color: #4fc3f7;
+  }
+  .scenario-select button:hover { border-color: #4fc3f7; }
+
+  /* 根因路径高亮 */
+  .root-path-badge {
+    margin-top: 20px; padding: 10px 20px;
+    background: rgba(255,152,0,0.1); border: 1px solid #ff9800;
+    border-radius: 8px; font-size: 12px; color: #ffb74d;
+  }
+</style>
+</head>
+<body>
+
+<h1>🔗 级联故障因果图谱</h1>
+<p class="subtitle">网御·星盾 · 告警→设备→业务→用户 五层因果推理</p>
+
+<div class="scenario-select">
+  <button class="active" onclick="loadGraph('concert_exit_5g', this)">🎤 演唱会散场</button>
+  <button onclick="loadGraph('core_signaling_storm', this)">📡 信令风暴</button>
+  <button onclick="loadGraph('backbone_fiber_cut', this)">🔌 光缆中断</button>
+  <button onclick="loadGraph('stadium_extreme_congestion', this)">🏟️ 极限负载</button>
+</div>
+
+<div id="graph-container"></div>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#b71c1c;"></div> 根因层</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#e65100;"></div> 网络影响层</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#0d47a1;"></div> 业务影响层</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#1b5e20;"></div> 用户影响层</div>
+</div>
+
+<script>
+// 因果图谱数据（与 tools.py 中的 causal_edges 一致）
+const GRAPHS = {
+  "concert_exit_5g": {
+    title: "演唱会散场 5G 级联拥塞",
+    nodes: [
+      { id: "TX-SPORT-01 光传输板卡退化", layer: "root_cause", tag: "根因 · 置信度 91%" },
+      { id: "回传带宽下降 40%", layer: "network_impact", tag: "ALM-1001: 丢包率 18.6%" },
+      { id: "NR-SPORT-03 小区拥塞", layer: "network_impact", tag: "ALM-1002: PRB 利用率 96.8%" },
+      { id: "NR-SPORT-04 小区拥塞", layer: "network_impact", tag: "ALM-1003: 切换失败率 7.4%" },
+      { id: "视频业务卡顿", layer: "service_impact", tag: "应急保障专线受影响" },
+      { id: "移动支付失败", layer: "service_impact", tag: "高价值业务中断" },
+      { id: "18 名 VIP 用户受影响", layer: "user_impact", tag: "含政务/金融用户" },
+      { id: "286 起用户投诉", layer: "user_impact", tag: "趋势: 急速上升" },
+    ],
+    edges: [
+      ["TX-SPORT-01 光传输板卡退化", "回传带宽下降 40%"],
+      ["回传带宽下降 40%", "NR-SPORT-03 小区拥塞"],
+      ["回传带宽下降 40%", "NR-SPORT-04 小区拥塞"],
+      ["NR-SPORT-03 小区拥塞", "视频业务卡顿"],
+      ["NR-SPORT-04 小区拥塞", "移动支付失败"],
+      ["视频业务卡顿", "286 起用户投诉"],
+      ["移动支付失败", "286 起用户投诉"],
+      ["NR-SPORT-03 小区拥塞", "18 名 VIP 用户受影响"],
+    ],
+    stats: { nodes: 8, edges: 8, severity: "P1 - 级联故障" },
+  },
+  "core_signaling_storm": {
+    title: "IoT 批量上线引发的核心网信令风暴",
+    nodes: [
+      { id: "IoT 固件批量升级", layer: "root_cause", tag: "根因 · 置信度 88%" },
+      { id: "1.2 万终端同时注册", layer: "network_impact", tag: "注册请求 12000/min" },
+      { id: "AMF 信令过载 142%", layer: "network_impact", tag: "ALM-2001: CPU 94.2%" },
+      { id: "UDM 查询超时", layer: "network_impact", tag: "ALM-2002: 延迟 8.5s" },
+      { id: "PDU 会话建立失败", layer: "service_impact", tag: "成功率仅 76.9%" },
+      { id: "8200 用户受影响", layer: "user_impact", tag: "智慧水务/路灯离线" },
+      { id: "142 起客诉", layer: "user_impact", tag: "关键词: 设备离线/无法连接" },
+    ],
+    edges: [
+      ["IoT 固件批量升级", "1.2 万终端同时注册"],
+      ["1.2 万终端同时注册", "AMF 信令过载 142%"],
+      ["AMF 信令过载 142%", "UDM 查询超时"],
+      ["UDM 查询超时", "PDU 会话建立失败"],
+      ["PDU 会话建立失败", "8200 用户受影响"],
+      ["PDU 会话建立失败", "142 起客诉"],
+    ],
+    stats: { nodes: 7, edges: 6, severity: "P1 - 级联故障" },
+  },
+  "backbone_fiber_cut": {
+    title: "市政施工导致的骨干光缆双向中断",
+    nodes: [
+      { id: "市政顶管施工", layer: "root_cause", tag: "根因 · 置信度 95%" },
+      { id: "144 芯骨干光缆中断", layer: "network_impact", tag: "ALM-3001: OTDR 断点 12.3km" },
+      { id: "传输环网保护失效", layer: "network_impact", tag: "ALM-3002: 保护倒换失败" },
+      { id: "17 个基站退服", layer: "network_impact", tag: "ALM-3003: 批量退服" },
+      { id: "120 急救调度中断风险", layer: "service_impact", tag: "生命安全级 · P0" },
+      { id: "政务专网中断", layer: "service_impact", tag: "政府业务中断" },
+      { id: "34500 用户断网", layer: "user_impact", tag: "高新区全域" },
+      { id: "1200 起客诉", layer: "user_impact", tag: "趋势: 急速上升" },
+    ],
+    edges: [
+      ["市政顶管施工", "144 芯骨干光缆中断"],
+      ["144 芯骨干光缆中断", "传输环网保护失效"],
+      ["传输环网保护失效", "17 个基站退服"],
+      ["17 个基站退服", "120 急救调度中断风险"],
+      ["17 个基站退服", "政务专网中断"],
+      ["17 个基站退服", "34500 用户断网"],
+      ["34500 用户断网", "1200 起客诉"],
+    ],
+    stats: { nodes: 8, edges: 7, severity: "P1 - 级联故障 · 生命安全优先" },
+  },
+  "stadium_extreme_congestion": {
+    title: "体育场极限负载引发的多层回溯自愈",
+    nodes: [
+      { id: "8 万人同时散场", layer: "root_cause", tag: "根因 · 置信度 93%" },
+      { id: "6 个邻近小区全部过载", layer: "network_impact", tag: "ALM-4001: PRB 99.2%" },
+      { id: "邻区无可用容量分担", layer: "network_impact", tag: "ALM-4002: RRC 拒绝率 34.8%" },
+      { id: "RRC 连接拒绝率 34.8%", layer: "network_impact", tag: "ALM-4003: 时延 280ms" },
+      { id: "直播卡死 + 打车超时", layer: "service_impact", tag: "直播专线 + 安保调度中断" },
+      { id: "35 名 VIP 用户信号中断", layer: "user_impact", tag: "含政企关键用户" },
+      { id: "820 起客诉爆发", layer: "user_impact", tag: "趋势: 爆炸性增长" },
+    ],
+    edges: [
+      ["8 万人同时散场", "6 个邻近小区全部过载"],
+      ["6 个邻近小区全部过载", "邻区无可用容量分担"],
+      ["邻区无可用容量分担", "RRC 连接拒绝率 34.8%"],
+      ["RRC 连接拒绝率 34.8%", "直播卡死 + 打车超时"],
+      ["直播卡死 + 打车超时", "820 起客诉爆发"],
+      ["6 个邻近小区全部过载", "35 名 VIP 用户信号中断"],
+    ],
+    stats: { nodes: 7, edges: 6, severity: "P1 - 级联故障 · 所有邻区满载" },
+  },
+};
+
+function loadGraph(key, btn) {
+  document.querySelectorAll('.scenario-select button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+
+  const g = GRAPHS[key];
+  const nodes = g.nodes;
+  const edges = g.edges;
+
+  // 按层分组
+  const layers = { root_cause: [], network_impact: [], service_impact: [], user_impact: [] };
+  for (const n of nodes) {
+    layers[n.layer].push(n);
+  }
+
+  // 构建 HTML
+  let html = '';
+
+  // 根因层
+  html += '<div style="text-align:center;font-size:11px;color:#ef5350;margin-bottom:4px;">▸ 根因层：故障源头</div>';
+  html += '<div class="layer">' + layers.root_cause.map(n => `<div class="node ${n.layer}">${n.id}<span class="tag">${n.tag}</span></div>`).join('') + '</div>';
+
+  html += '<div class="arrow-down">│<span class="label-on-arrow">causes</span>│</div>';
+  html += '<div class="arrow-down">▼</div>';
+
+  // 网络影响层
+  html += '<div style="text-align:center;font-size:11px;color:#ff9800;margin-bottom:4px;">▸ 网络影响层：设备级连锁反应</div>';
+  html += '<div class="layer">' + layers.network_impact.map(n => `<div class="node ${n.layer}">${n.id}<span class="tag">${n.tag}</span></div>`).join('') + '</div>';
+
+  html += '<div class="arrow-down">│<span class="label-on-arrow">causes</span>│</div>';
+  html += '<div class="arrow-down">▼</div>';
+
+  // 业务影响层
+  html += '<div style="text-align:center;font-size:11px;color:#42a5f5;margin-bottom:4px;">▸ 业务影响层：关键服务受损</div>';
+  html += '<div class="layer">' + layers.service_impact.map(n => `<div class="node ${n.layer}">${n.id}<span class="tag">${n.tag}</span></div>`).join('') + '</div>';
+
+  html += '<div class="arrow-down">│<span class="label-on-arrow">triggers</span>│</div>';
+  html += '<div class="arrow-down">▼</div>';
+
+  // 用户影响层
+  html += '<div style="text-align:center;font-size:11px;color:#66bb6a;margin-bottom:4px;">▸ 用户影响层：最终业务后果</div>';
+  html += '<div class="layer">' + layers.user_impact.map(n => `<div class="node ${n.layer}">${n.id}<span class="tag">${n.tag}</span></div>`).join('') + '</div>';
+
+  // 统计
+  html += `<div class="stats">
+    <div>总节点: <span>${g.stats.nodes}</span></div>
+    <div>因果边: <span>${g.stats.edges}</span></div>
+    <div>严重度: <span>${g.stats.severity}</span></div>
+  </div>`;
+
+  // 关键说明
+  html += `<div class="root-path-badge">
+    💡 不同于传统方案按"告警数量"排序，本图谱按"因果距离"排序 —— 越靠近根因层的节点处置优先级越高
+  </div>`;
+
+  document.getElementById('graph-container').innerHTML = html;
+}
+
+// 默认加载
+loadGraph('concert_exit_5g', document.querySelector('.scenario-select button'));
+</script>
+</body>
+</html>

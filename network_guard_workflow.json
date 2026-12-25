@@ -1,0 +1,359 @@
+{
+  "meta": {
+    "name": "网御·星盾",
+    "version": "1.0.0",
+    "framework": "Co-Sight >= 2.0",
+    "description": "通信网络级联故障自愈超级智能体",
+    "author": "",
+    "created": "2026-07-19"
+  },
+  "agents": [
+    {
+      "id": 0,
+      "name": "感知智能体",
+      "role": "perception",
+      "responsibility": "聚合告警、KPI 与客户投诉数据，触发故障处置流程",
+      "inputs": [
+        "incident_id"
+      ],
+      "outputs": [
+        "alarms",
+        "kpi_snapshot"
+      ],
+      "tools": [
+        "network_get_active_alarms",
+        "network_get_kpi_snapshot"
+      ],
+      "concurrency_group": null
+    },
+    {
+      "id": 1,
+      "name": "诊断智能体",
+      "role": "diagnosis",
+      "responsibility": "查询网络拓扑，关联告警与 KPI，定位根因并输出置信度",
+      "inputs": [
+        "alarms",
+        "kpis",
+        "topology"
+      ],
+      "outputs": [
+        "root_cause",
+        "confidence",
+        "evidence_chain"
+      ],
+      "tools": [
+        "network_query_topology"
+      ],
+      "concurrency_group": "branch_a"
+    },
+    {
+      "id": 2,
+      "name": "影响评估智能体",
+      "role": "impact_assessment",
+      "responsibility": "评估受影响用户数、VIP 用户、关键业务及扩散风险",
+      "inputs": [
+        "alarms",
+        "kpis",
+        "complaints"
+      ],
+      "outputs": [
+        "affected_users",
+        "vip_users",
+        "priority_services",
+        "severity"
+      ],
+      "tools": [
+        "network_get_customer_impact"
+      ],
+      "concurrency_group": "branch_b"
+    },
+    {
+      "id": 3,
+      "name": "策略智能体",
+      "role": "strategy",
+      "responsibility": "基于根因和影响评估生成多候选修复方案，按业务优先级排序",
+      "inputs": [
+        "root_cause",
+        "impact_assessment"
+      ],
+      "outputs": [
+        "candidate_strategies"
+      ],
+      "tools": [
+        "network_generate_recovery_strategy"
+      ],
+      "concurrency_group": null
+    },
+    {
+      "id": 4,
+      "name": "数字孪生验证智能体",
+      "role": "validation",
+      "responsibility": "在仿真沙箱中验证修复策略，通过则放行，失败则触发回溯",
+      "inputs": [
+        "candidate_strategy"
+      ],
+      "outputs": [
+        "approved",
+        "expected_metrics",
+        "risk_level"
+      ],
+      "tools": [
+        "network_simulate_recovery"
+      ],
+      "concurrency_group": null
+    },
+    {
+      "id": 5,
+      "name": "执行审计智能体",
+      "role": "execution",
+      "responsibility": "创建待审批变更工单，保留最小权限和审计日志",
+      "inputs": [
+        "approved_strategy",
+        "simulation_result"
+      ],
+      "outputs": [
+        "change_ticket"
+      ],
+      "tools": [
+        "network_create_change_ticket"
+      ],
+      "concurrency_group": null
+    },
+    {
+      "id": 6,
+      "name": "复盘智能体",
+      "role": "retrospective",
+      "responsibility": "沉淀事故报告、经验教训与可复用知识条目",
+      "inputs": [
+        "full_execution_trace"
+      ],
+      "outputs": [
+        "postmortem_report",
+        "knowledge_entry"
+      ],
+      "tools": [
+        "network_generate_postmortem"
+      ],
+      "concurrency_group": null
+    }
+  ],
+  "dag": {
+    "total_steps": 7,
+    "total_hops": 7,
+    "max_concurrent_branches": 2,
+    "steps": [
+      {
+        "index": 0,
+        "name": "感知智能体：聚合告警与性能指标",
+        "dependencies": []
+      },
+      {
+        "index": 1,
+        "name": "诊断智能体：关联拓扑并定位根因",
+        "dependencies": [
+          0
+        ],
+        "note": "与步骤 2 并行（branch_a）"
+      },
+      {
+        "index": 2,
+        "name": "影响评估智能体：评估用户与关键业务影响",
+        "dependencies": [
+          0
+        ],
+        "note": "与步骤 1 并行（branch_b）"
+      },
+      {
+        "index": 3,
+        "name": "策略智能体：生成分级修复方案",
+        "dependencies": [
+          1,
+          2
+        ],
+        "note": "汇聚两个并行分支"
+      },
+      {
+        "index": 4,
+        "name": "数字孪生验证智能体：沙箱验证与回溯判定",
+        "dependencies": [
+          3
+        ],
+        "note": "验证失败触发回溯"
+      },
+      {
+        "index": 5,
+        "name": "执行审计智能体：创建待审批变更工单",
+        "dependencies": [
+          4
+        ]
+      },
+      {
+        "index": 6,
+        "name": "复盘智能体：沉淀事故报告与知识条目",
+        "dependencies": [
+          5
+        ]
+      }
+    ],
+    "flow_patterns": {
+      "concurrency": "步骤 1 和 2 并行执行（ThreadPoolExecutor）",
+      "branch": "诊断与影响评估同时进行，汇合后驱动策略",
+      "loop": "验证失败 → 回溯至策略（最多 3 轮），全部失败则回溯至诊断",
+      "fallback": "超过最大回溯轮次 → 降级为人工处置"
+    }
+  },
+  "tools": [
+    {
+      "name": "network_get_active_alarms",
+      "category": "告警管理",
+      "description": "获取指定事件的活跃告警列表",
+      "method": "GET",
+      "parameters": {
+        "incident_id": "string (事件 ID)"
+      },
+      "returns": {
+        "alarms": "List[{id, severity, entity, name, value}]",
+        "source": "string"
+      },
+      "adapter_note": "生产环境替换为 OSS/NMS 告警接口"
+    },
+    {
+      "name": "network_get_kpi_snapshot",
+      "category": "性能管理",
+      "description": "获取指定事件的网络 KPI 快照",
+      "method": "GET",
+      "parameters": {
+        "incident_id": "string (事件 ID)"
+      },
+      "returns": {
+        "kpis": "Dict (PRB 利用率/吞吐量/切换成功率/丢包率等)",
+        "source": "string"
+      },
+      "adapter_note": "生产环境替换为性能管理系统接口"
+    },
+    {
+      "name": "network_query_topology",
+      "category": "拓扑管理",
+      "description": "查询事件关联的网络拓扑与根因候选",
+      "method": "GET",
+      "parameters": {
+        "incident_id": "string (事件 ID)"
+      },
+      "returns": {
+        "topology": "Dict (root_cause_candidate/impacted_cells/fallback_cells)",
+        "source": "string"
+      },
+      "adapter_note": "生产环境替换为网络资源拓扑服务"
+    },
+    {
+      "name": "network_get_customer_impact",
+      "category": "客户体验",
+      "description": "获取事件关联的客户投诉与影响数据",
+      "method": "GET",
+      "parameters": {
+        "incident_id": "string (事件 ID)"
+      },
+      "returns": {
+        "complaints": "Dict (count/keywords/trend)",
+        "source": "string"
+      },
+      "adapter_note": "生产环境替换为客户体验/投诉平台接口"
+    },
+    {
+      "name": "network_simulate_recovery",
+      "category": "数字孪生",
+      "description": "在仿真沙箱中评估修复策略效果",
+      "method": "POST",
+      "parameters": {
+        "strategy": "string (策略键名)",
+        "incident_id": "string (事件 ID)"
+      },
+      "returns": {
+        "approved": "bool",
+        "expected_recovery_minutes": "int",
+        "risk": "string",
+        "guardrails": "List[string]"
+      },
+      "adapter_note": "生产环境替换为数字孪生/配置预校验平台"
+    },
+    {
+      "name": "network_create_change_ticket",
+      "category": "工单管理",
+      "description": "创建待人工审批的变更工单",
+      "method": "POST",
+      "parameters": {
+        "incident_id": "string",
+        "strategy": "string",
+        "simulation_id": "string"
+      },
+      "returns": {
+        "ticket_id": "string",
+        "status": "string",
+        "execution_mode": "string"
+      },
+      "adapter_note": "生产环境替换为 ITSM/工单系统"
+    }
+  ],
+  "backtrack": {
+    "enabled": true,
+    "max_rounds": 3,
+    "levels": [
+      {
+        "level": 1,
+        "name": "策略级回溯",
+        "trigger": "数字孪生验证失败",
+        "action": "尝试下一优先级候选策略",
+        "scope": "步骤 3 → 步骤 4"
+      },
+      {
+        "level": 2,
+        "name": "诊断级回溯",
+        "trigger": "所有候选策略均失败",
+        "action": "回溯到诊断智能体强制重新推理",
+        "scope": "步骤 4 → 步骤 1"
+      },
+      {
+        "level": 3,
+        "name": "降级兜底",
+        "trigger": "超过 3 轮回溯",
+        "action": "升级为人工处置工单",
+        "scope": "终止自动闭环"
+      }
+    ],
+    "audit_trail": "每次回溯记录时间戳、原因、尝试次数"
+  },
+  "scenarios": [
+    {
+      "incident_id": "concert_exit_5g",
+      "title": "演唱会散场引发的 5G 级联拥塞",
+      "region": "星河体育中心及周边 3 公里",
+      "category": "大型活动"
+    },
+    {
+      "incident_id": "core_signaling_storm",
+      "title": "IoT 设备批量上线引发的核心网信令风暴",
+      "region": "江北新区智慧城市覆盖区",
+      "category": "IoT/核心网"
+    },
+    {
+      "incident_id": "backbone_fiber_cut",
+      "title": "市政施工导致的骨干光缆双向中断",
+      "region": "高新区科技大道沿线 15 公里",
+      "category": "传输/基础设施"
+    }
+  ],
+  "benchmark_metrics": [
+    "故障检测时间",
+    "根因诊断时间",
+    "恢复执行时间",
+    "首次修复成功率",
+    "受影响用户峰值"
+  ],
+  "baseline_method": "人工排查 + 按告警等级依次处理",
+  "safety_controls": [
+    "最小权限：工单需人工审批后方可执行",
+    "全链路审计：DAG 每一步状态变更可追溯",
+    "回退阈值：仿真设置回退触发条件",
+    "脱敏数据：演示环境不含真实用户信息"
+  ]
+}
