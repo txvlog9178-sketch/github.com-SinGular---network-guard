@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+jobs:
+  self-check:
+    name: 核心自检（Python ${{ matrix.python-version }}）
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: 跑通核心自检（零第三方依赖）
+        run: python check.py
+
+  tests:
+    name: 单元测试（pytest）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 安装 pytest
+        run: pip install pytest
+      - name: 运行测试
+        run: pytest -q
+
+  app-import:
+    name: 演示应用可导入（核心依赖）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 安装核心依赖
+        run: pip install -r requirements-core.txt
+      - name: 导入 FastAPI 应用
+        run: python -c "import network_guard_demo; print('app ok:', network_guard_demo.app.title)"

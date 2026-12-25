@@ -1,20 +1,16 @@
 @echo off
 chcp 65001 >nul
 title 停止 网御·星盾
+setlocal enabledelayedexpansion
 
-echo 正在停止 网御·星盾 服务...
-
-:: 查找并停止 uvicorn 进程
-for /f "tokens=2" %%a in ('tasklist /fi "imagename eq python.exe" /fo list ^| findstr /i "PID"') do (
-    set PID=%%a
+set "PORT=7789"
+echo 正在停止监听端口 %PORT% 的服务进程...
+set "FOUND="
+for /f "tokens=5" %%p in ('netstat -ano ^| findstr ":%PORT%" ^| findstr "LISTENING"') do (
+    set "FOUND=1"
+    taskkill /f /pid %%p >nul 2>nul && echo [OK] 已结束 PID %%p
 )
 
-taskkill /f /im python.exe 2>nul
-
-if %errorlevel% equ 0 (
-    echo [OK] 服务已停止
-) else (
-    echo [INFO] 没有正在运行的 Python 进程
-)
-
+if not defined FOUND echo [INFO] 端口 %PORT% 上没有正在运行的服务。
+echo.
 pause

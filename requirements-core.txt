@@ -1,0 +1,7 @@
+# 核心演示依赖（仅用于启动 DAG 演示服务 network_guard_demo，不含 Co-Sight 原生 LLM 能力）
+# 安装：pip install -r requirements-core.txt
+# 完整 Co-Sight 原生能力（LLM 自主调用工具、搜索等）：pip install -r requirements.txt
+fastapi==0.115.12
+uvicorn>=0.30.0
+websockets==15.0.1
+python-dotenv==1.1.1

@@ -1,0 +1,17 @@
+# 构建上下文排除项（加速镜像构建、减小体积）
+.git
+.gitignore
+.venv
+__pycache__
+*.pyc
+*.pyo
+logs
+work_space
+*.zip
+.env
+**/*.ttf
+**/*.otf
+docs
+tests
+证据
+.github

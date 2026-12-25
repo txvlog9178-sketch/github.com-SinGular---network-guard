@@ -1,0 +1,10 @@
+services:
+  network-guard:
+    build: .
+    image: network-guard:latest
+    container_name: network-guard
+    ports:
+      - "7789:7789"
+    environment:
+      - WORKSPACE_PATH=/app/work_space
+    restart: unless-stopped

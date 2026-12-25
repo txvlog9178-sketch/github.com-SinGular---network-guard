@@ -1,0 +1,23 @@
+[project]
+name = "network-guard"
+version = "1.0.0"
+description = "网御·星盾：通信网络级联故障自愈多智能体（基于 Co-Sight 2.0）"
+requires-python = ">=3.10"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+authors = [{ name = "网络星" }]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+# 只检查业务与脚本，排除第三方框架代码
+exclude = ["app/cosight", "app/agent_dispatcher", "cosight_server", "tools"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501", "F401", "F841"]

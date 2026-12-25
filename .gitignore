@@ -29,3 +29,5 @@ CLAUDE.md
 _model_compare.py
 *.zip
 _qa_*.png
+.pytest_cache/
+.ruff_cache/

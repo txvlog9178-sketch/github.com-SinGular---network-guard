@@ -1,135 +1,28 @@
 # 网御·星盾 · 通信网络级联故障自愈智能体
 
-> 基于 [Co-Sight 2.0](https://github.com/ZTE-AICloud/Co-Sight) 开源框架二次开发
-> 7 智能体 DAG 协同 · 6 类工具联动 · 数字孪生预验证 · 验证失败自动回溯
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![License](https://img.shields.io/badge/license-Apache--2.0-green)
+![Tests](https://img.shields.io/badge/tests-pytest-brightgreen)
+![CI](https://img.shields.io/badge/CI-GitHub%20Actions-informational)
+![Docker](https://img.shields.io/badge/docker-ready-2496ED)
 
-把一条网络故障，变成一条可审计的自动处置链路：
-
-```
-感知 → 诊断 ∥ 影响评估 → 策略 → 数字孪生验证 → 执行审计 → 复盘
-                              ↑______ 验证失败则自动回溯 ______|
-```
-
-诊断与影响评估并行执行；修复方案先在数字孪生沙箱里验证，通过才生成待人工审批工单，不通过自动回退（换策略 → 重诊断 → 人工兜底，最多 3 轮）。**全程不直接操作生产网。**
+> 一个把「找根因 → 出方案 → 先仿真 → 再执行」做成**自动、可审计、可回溯**闭环的多智能体系统。
+> 基于 [Co-Sight 2.0](https://github.com/ZTE-AICloud/Co-Sight) 开源框架二次开发 · 7 智能体 DAG · 数字孪生预验证 · 三级动态回溯。
 
 ---
 
-## 一、解决什么问题
+## ✨ 项目亮点
 
-大型活动散场、极端天气、市政施工等高压场景下，通信网络容易出现**级联故障**：一条链路异常，几分钟内演变成基站拥塞、业务卡顿、投诉激增。传统值班方式有两个结构性缺陷：
+- **7 智能体 DAG 协同**：感知 → 诊断 ∥ 影响评估 → 策略 → 数字孪生验证 → 执行审计 → 复盘，诊断与影响评估并发执行。
+- **先仿真、后执行**：修复方案先进数字孪生沙箱验证，通过才生成「待人工审批」工单，**绝不直接改生产网**。
+- **三级动态回溯**：验证失败自动回退（换策略 → 重诊断 → 人工兜底，最多 3 轮），全程审计留痕。
+- **数字孪生动态判定（非查表）**：数据随时间演变、判定基于当前网络状态，支持 `intervention` 干预参数——**改参数，决策就变**。
+- **因果图谱排序**：按「根因→网络→业务→用户」因果距离排序，而非告警数量。
+- **工程化完备**：`pytest` 单元测试 + `check.py` 零依赖自检 + GitHub Actions 多版本 CI + `Docker` 一键启动 + 依赖分层。
 
-| 痛点 | 传统做法 | 后果 |
-|------|---------|------|
-| 告警风暴淹没根因 | 按告警等级排队处理 | 平均 45 分钟才定位根因 |
-| 诊断依赖专家经验 | 人工逐层排查 | 首次修复成功率仅 50%–80% |
-| 修复缺乏预验证 | 直接下发生产网 | 误操作可能扩大故障 |
-| 缺少业务视角 | 只看网络指标 | 120 急救 / 政务等关键业务得不到优先保障 |
-| 知识无法沉淀 | 事后人工写报告 | 同类故障反复发生 |
+## 🎬 效果预览
 
-星盾把这套流程反过来做：**按因果距离排序（先修根因）+ 先仿真后执行（失败自动回溯）**。
-
----
-
-## 二、核心能力
-
-- **7 智能体 DAG**：感知、诊断、影响评估、策略、数字孪生验证、执行审计、复盘，诊断与影响评估并发。
-- **6 类工具**：告警 / 性能 KPI / 拓扑 / 客户影响 / 数字孪生仿真 / 工单，统一 JSON 接口，适配器可替换为真实 OSS/NMS、ITSM。
-- **级联故障因果图谱**：融合告警、KPI、拓扑、投诉，构建"根因→网络→业务→用户"因果图，BFS 找最长因果链，按因果距离排序。
-- **数字孪生动态仿真**：告警分批涌现、KPI 带噪声漂移、投诉随时间累积；策略是否通过**基于当前网络状态动态判定**，支持 `intervention` 干预参数（现场改参数 → 决策自动变化，证明"非查表"）。
-- **DAG 动态回溯（三级）**：策略级（换备选）→ 诊断级（重新推理）→ 降级兜底（人工处置），最多 3 轮，全程审计留痕。
-- **业务价值驱动**：策略排序融合业务优先级（120 急救 > 政务 > 金融 > 普通）、VIP 保障、速度与风险平衡。
-- **Co-Sight 原生接入**：7 角色映射为 Co-Sight `AgentInstance`，工具经 function-skill 注册为 LLM 可见函数，DAG 复用 Co-Sight `Plan` / `TaskManager` 并发引擎。
-
-### 7 个智能体
-
-| 序号 | 角色 | 职责 | 主要工具 |
-|------|------|------|---------|
-| 0 | 感知智能体 | 聚合告警、KPI、投诉 | `network_get_active_alarms`、`network_get_kpi_snapshot` |
-| 1 | 诊断智能体 | 关联拓扑，定位根因与置信度 | `network_query_topology` |
-| 2 | 影响评估智能体 | 评估用户/业务/风险（与诊断并行） | `network_get_customer_impact` |
-| 3 | 策略智能体 | 生成分级修复方案并排序 | `network_generate_recovery_strategy` |
-| 4 | 数字孪生验证智能体 | 沙箱预验证，失败触发回溯 | `network_simulate_recovery` |
-| 5 | 执行审计智能体 | 创建待人工审批工单 | `network_create_change_ticket` |
-| 6 | 复盘智能体 | 沉淀报告与知识条目 | `network_generate_postmortem` |
-
-DAG 依赖：`{1:[0], 2:[0], 3:[1,2], 4:[3], 5:[4], 6:[5]}`
-
----
-
-## 三、目录结构（核心部分）
-
-```
-提交材料_网御星盾/
-├─ app/
-│  ├─ network_guard/            # ★ 业务核心（7 智能体 / 6 工具 / 因果图谱 / 规则 / 孪生引擎）
-│  │  ├─ orchestrator.py        #   DAG 编排 + 三级回溯
-│  │  ├─ tools.py               #   6 类工具 + 4 场景数据 + 因果图谱 + 基准对比
-│  │  ├─ twin_engine.py         #   数字孪生仿真引擎（数据随时间演变 + 干预）
-│  │  ├─ rules.py               #   7 条处置规则 + 4 条历史知识库
-│  │  └─ cosight_agents.py      #   Co-Sight 原生接入（AgentInstance / function-skill）
-│  ├─ cosight/                  # Co-Sight 框架（Apache-2.0，见 LICENSE / NOTICE）
-│  └─ agent_dispatcher/         # Co-Sight 调度层
-├─ cosight_server/              # FastAPI 服务 + WebSocket + 前端 DAG 页面
-│  ├─ deep_research/routers/network_guard.py
-│  └─ web/network_guard_demo.html
-├─ docs/                        # 技术方案文档 / 创新总结报告
-├─ config/                      # 多角色 LLM 配置
-├─ check.py                     # 零依赖自检（跑通 4 场景）
-├─ network_guard_demo.py        # 独立 FastAPI 演示入口
-├─ network_guard_workflow.json  # 工作流配置（角色 / DAG / 工具 / 回溯策略）
-├─ requirements.txt             # 完整 Co-Sight 依赖
-└─ .env_template                # 环境变量模板（复制为 .env 后填密钥）
-```
-
----
-
-## 四、快速开始
-
-### 方式一：零依赖跑通核心逻辑（最快，推荐先试）
-
-`app/network_guard` 核心编排只依赖 Python 标准库，无需安装任何第三方包：
-
-```bash
-python check.py
-```
-
-会依次跑通 4 个场景，校验 7 步全完成、回溯次数、成功率口径、干预改变决策等不变量。
-
-> 需要 Python 3.10+。
-
-### 方式二：打开可视化演示页面
-
-```bash
-pip install fastapi uvicorn websockets python-dotenv
-python -m uvicorn network_guard_demo:app --host 127.0.0.1 --port 7789
-```
-
-- DAG 实时演示：`http://127.0.0.1:7789/demo`
-- Swagger 接口：`http://127.0.0.1:7789/docs`
-- 因果图谱：`http://127.0.0.1:7789/causal-graph`
-
-### 方式三：完整 Co-Sight 原生模式
-
-```bash
-pip install -r requirements.txt
-copy .env_template .env      # 填入 API_KEY / API_BASE_URL / MODEL_NAME
-python -m uvicorn network_guard_demo:app --host 127.0.0.1 --port 7789
-```
-
-原生编排端点（LLM 自主调用工具，轨迹写回 Plan）：
-
-```http
-POST /api/nae-deep-research/v1/network-guard/cosight-native
-Content-Type: application/json
-
-{"incident_id": "concert_exit_5g", "llm_driven": true}
-```
-
-`llm_driven=false` 时走规则引擎确定性执行，无网络也可演示。
-
----
-
-## 五、演示场景（仿真环境）
+运行后打开 `http://127.0.0.1:7789/demo` 可看到 7 步 DAG 实时推进、回溯连线与结果面板（诊断/因果图谱/策略/验证/基准/工单/复盘）。
 
 | 场景 | 类别 | 影响用户 | 恢复时长（传统 → 星盾） | 回溯 |
 |------|------|---------|------------------------|------|
@@ -138,37 +31,140 @@ Content-Type: application/json
 | 骨干光缆双向中断 | 传输/基础设施 | 34,500 | 180 → 15 分钟 | 0 |
 | 体育场决赛散场极限负载 | 大型活动 | 28,000 | 60 → 20 分钟 | **2** |
 
-> 数值为**仿真环境设计值**，非生产实测；体育场场景邻区全部满载，系统自动回溯 2 次后改用"应急基站 + 负载均衡组合方案"。
+> 数值为**仿真环境设计值**，非生产实测。体育场场景邻区全部满载，系统自动回溯 2 次后改用「应急基站 + 负载均衡组合方案」。
 
-**干预演示**：把邻区容量设为 40%，首选"流量牵引"会被判不可行，系统自动改选"紧急载波聚合"——现场可演示"参数一变，决策就变"。
+## 🏗️ 系统架构
 
-```bash
-# 命令行直接体验干预
-python -c "from app.network_guard.twin_engine import NetworkTwinEngine; from app.network_guard.tools import NetworkOpsToolkit; from app.network_guard.orchestrator import NetworkGuardOrchestrator; r=NetworkGuardOrchestrator(toolkit=NetworkOpsToolkit(NetworkTwinEngine('concert_exit_5g', seed=42, intervention={'neighbor_capacity_pct':40}))).run_demo('concert_exit_5g'); print(r['solution'])"
+```
+接入层   FastAPI REST + WebSocket + 前端 DAG 可视化
+   │
+编排层   NetworkGuardOrchestrator（DAG 引擎：并发分支 / 三级回溯 / Plan 审计）
+   │
+能力层   6 类工具 · 数字孪生引擎 · 规则引擎(7 规则) · 知识库(4 案例)
+   │
+数据层   4 类故障场景数据 + 数字孪生仿真引擎
+   │
+适配层   OSS/NMS · 性能管理 · 拓扑 · 投诉 · ITSM（生产替换点，已预留）
 ```
 
----
+```
+感知(0) → 诊断(1) ∥ 影响评估(2) → 策略(3) → 数字孪生验证(4) → 执行审计(5) → 复盘(6)
+                                       ↑________ 验证失败则自动回溯 ________|
+```
 
-## 六、边界与数据说明
+> 更完整的设计（分层、回溯状态机、孪生判定、设计权衡）见 **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**。
+
+## 🧠 核心能力
+
+**7 个智能体**
+
+| 序号 | 角色 | 职责 | 主要工具 |
+|------|------|------|---------|
+| 0 | 感知 | 聚合告警、KPI、投诉 | `network_get_active_alarms` / `network_get_kpi_snapshot` |
+| 1 | 诊断 | 关联拓扑定位根因（∥ 2） | `network_query_topology` |
+| 2 | 影响评估 | 评估用户/业务/风险（∥ 1） | `network_get_customer_impact` |
+| 3 | 策略 | 生成分级方案并排序 | `network_generate_recovery_strategy` |
+| 4 | 数字孪生验证 | 沙箱预验证，失败回溯 | `network_simulate_recovery` |
+| 5 | 执行审计 | 创建待人工审批工单 | `network_create_change_ticket` |
+| 6 | 复盘 | 沉淀报告与知识条目 | `network_generate_postmortem` |
+
+**6 类工具**：告警 / 性能 KPI / 拓扑 / 客户影响 / 数字孪生仿真 / 工单，统一 JSON 接口，适配器可替换为真实系统。
+
+## 🚀 快速开始
+
+### 方式一：Docker 一键启动（最省事）
+
+```bash
+docker compose up --build
+# 打开 http://127.0.0.1:7789/demo
+```
+
+### 方式二：本地启动演示服务（仅核心依赖）
+
+```bash
+pip install -r requirements-core.txt
+python -m uvicorn network_guard_demo:app --host 127.0.0.1 --port 7789
+# DAG 演示 /demo · Swagger /docs · 因果图谱 /causal-graph
+```
+
+Windows 可直接双击 `启动网御星盾.bat`（自动检测 `.venv`/`python`，缺依赖会提示安装）。
+
+### 方式三：零第三方依赖跑通核心逻辑（最快体验）
+
+`app/network_guard` 核心编排只依赖 Python 标准库：
+
+```bash
+python check.py        # 端到端自检 4 场景
+pytest -q              # 单元测试（需 pip install pytest）
+```
+
+### 方式四：完整 Co-Sight 原生模式（LLM 自主调用工具）
+
+```bash
+pip install -r requirements.txt
+copy .env_template .env      # 填入 API_KEY / API_BASE_URL / MODEL_NAME
+python -m uvicorn network_guard_demo:app --host 127.0.0.1 --port 7789
+```
+
+```http
+POST /api/nae-deep-research/v1/network-guard/cosight-native
+{"incident_id": "concert_exit_5g", "llm_driven": true}
+```
+
+## ✅ 测试与工程质量
+
+| 能力 | 说明 |
+|------|------|
+| 单元测试 | `tests/test_network_guard.py`：覆盖 7 步闭环、回溯次数、结构化输出、成功率口径、孪生动态判定、干预决策、因果图谱、规则匹配 |
+| 端到端自检 | `check.py`：零第三方依赖，跑通 4 场景不变量 |
+| CI | `.github/workflows/ci.yml`：Python 3.10/3.11/3.12 跑 `check.py` + `pytest` + 演示应用导入 |
+| 依赖分层 | `requirements-core.txt`（演示最小依赖） / `requirements.txt`（完整 Co-Sight） |
+| 代码规范 | `pyproject.toml` 内置 `ruff` / `pytest` 配置 |
+
+## 📁 目录结构
+
+```
+├─ app/network_guard/        ★ 业务核心：7 智能体编排 / 6 工具 / 因果图谱 / 规则 / 孪生引擎
+│  ├─ orchestrator.py         DAG 编排 + 三级回溯
+│  ├─ tools.py                6 类工具 + 4 场景数据 + 因果图谱 + 基准
+│  ├─ twin_engine.py          数字孪生仿真引擎（动态数据 + 干预）
+│  ├─ rules.py                7 规则 + 4 知识库
+│  └─ cosight_agents.py       Co-Sight 原生接入（AgentInstance / function-skill）
+├─ cosight_server/           FastAPI 服务 + WebSocket + 前端 DAG 页面
+├─ tests/                    pytest 单元测试
+├─ docs/                     架构文档 / 贡献边界 / 技术方案 / 创新报告
+├─ check.py                  零依赖自检
+├─ Dockerfile / docker-compose.yml
+├─ requirements-core.txt / requirements.txt
+└─ pyproject.toml
+```
+
+## 🧩 我的贡献
+
+本仓库 = **Co-Sight 2.0 框架（Apache-2.0）+ 本人二次开发的应用层**。
+哪些文件是本人原创、哪些来自框架，逐文件列在 **[docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md)**；归属与许可见 **[NOTICE.md](NOTICE.md)**。
+
+## ⚖️ 边界与数据说明
 
 - 演示数据为**数字孪生仿真生成**，不含任何真实用户或运营商数据；
-- 所有指标为**仿真环境设计值**，不是生产实测；
-- 系统**不直接操作生产网**，所有变更停在"待人工审批"；
-- 生产接入只需替换 `tools.py` 中 6 类工具的数据源（OSS/NMS、性能管理、拓扑、投诉、ITSM），编排与智能体零改动。
+- 所有指标为**仿真环境设计值**，非生产实测；
+- 系统**不直接操作生产网**，所有变更停在「待人工审批」；
+- 生产接入只需替换 `tools.py` 中 6 类工具的数据源，编排与智能体零改动。
 
----
+## 🗺️ Roadmap
 
-## 七、归属与许可
+- [ ] 工具层 Adapter 接口化（Strategy 模式），把「换真实 OSS/NMS 只改数据源」落到代码结构
+- [ ] 场景数据外置为 YAML/JSON 配置
+- [ ] 接入 OpenTelemetry 链路追踪与结构化日志
+- [ ] 前端结果面板响应式 / 深色主题
 
-- 本仓库基于 **Co-Sight 2.0**（中兴通讯开源，Apache-2.0）二次开发，框架版权归原项目所有，详见 `LICENSE` 与 `NOTICE.md`；
-- `app/network_guard/` 业务层（7 角色编排、因果图谱、规则引擎、数字孪生引擎、前端演示页）为在本框架上的二次开发成果；
-- 技术方案与创新点详见 `docs/技术方案文档_网御星盾.md`、`docs/创新总结报告_网御星盾.md`。
+## 📄 许可与归属
 
----
+- 基于 **Co-Sight 2.0**（Apache-2.0）二次开发，框架版权归原作者所有（见 `LICENSE` / `NOTICE.md`）；
+- 业务层（`app/network_guard/` 等）为二次开发成果。
 
-## 引用
-
-若本项目对你有帮助，欢迎引用 Co-Sight 原始工作：
+<details>
+<summary>引用 Co-Sight 原始工作</summary>
 
 ```bibtex
 @article{zhang2025cosight,
@@ -178,3 +174,4 @@ python -c "from app.network_guard.twin_engine import NetworkTwinEngine; from app
   year={2025}
 }
 ```
+</details>
